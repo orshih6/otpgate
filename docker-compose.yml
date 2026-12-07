@@ -1,0 +1,45 @@
+# `docker compose up -d postgres` starts just the database (localhost:5435),
+# which is what the Makefile and the tests use. `--profile full` also builds
+# and runs the service, with the console channel on so codes appear in its log.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: otpgate-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: otpgate
+    ports:
+      - "5435:5432"
+    volumes:
+      - otpgate-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d otpgate"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    profiles: ["full"]
+    build: { context: ., args: { VERSION: compose } }
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/otpgate?sslmode=disable
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    profiles: ["full"]
+    build: { context: ., args: { VERSION: compose } }
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/otpgate?sslmode=disable
+      API_KEYS: ${API_KEYS:-compose-only-api-key}
+      CONSOLE_CHANNEL: "true"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  otpgate-pgdata:

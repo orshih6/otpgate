@@ -1,0 +1,18 @@
+# Run before each rollout: kubectl -n otpgate delete job otpgate-migrate --ignore-not-found && kubectl apply -f migrate-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: otpgate-migrate
+  namespace: otpgate
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: migrate
+          image: ghcr.io/orshih6/otpgate:v0.1.0
+          args: ["migrate"]
+          envFrom: [{ secretRef: { name: otpgate-secrets } }]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } }
